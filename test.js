@@ -27,7 +27,7 @@ ok(maxN < 1.001 && minN > 0.999, 'normales unitaires');
 const used = new Set(v.id); ok(used.size === K && v.id.reduce((m, x) => Math.max(m, x), 0) === K - 1, 'chaque éclat a de la géométrie');
 const kinds = new Set(); for (let i = 0; i < v.count; i++) kinds.add(v.misc[4 * i + 2]); ok(kinds.size === 4, 'extérieur, intérieur, cassure et lèvre présents');
 ok(v.shards.every(s => s.t > 0 && s.t < 1), 'seuils dans ]0,1[');
-const ts = v.shards.map(s => s.t).sort((a, b) => a - b); ok(ts[Math.floor(K * 0.1)] < 0.4 && ts[Math.floor(K * 0.9)] > 0.5, 'seuils étalés : casse progressive');
+const ts = v.shards.map(s => s.t).sort((a, b) => a - b); ok(ts[0] >= L.BREAK_MIN && ts[Math.floor(K * 0.9)] - ts[Math.floor(K * 0.1)] > 0.15, 'seuils étalés : casse progressive');
 const nearImpact = v.shards.slice().sort((a, b) => Math.hypot(a.c[0] - v.impact[0], a.c[1] - v.impact[1], a.c[2] - v.impact[2]) - Math.hypot(b.c[0] - v.impact[0], b.c[1] - v.impact[1], b.c[2] - v.impact[2]));
 const avg = a => a.reduce((s, x) => s + x.t, 0) / a.length; ok(avg(nearImpact.slice(0, 80)) < avg(nearImpact.slice(-80)), 'les éclats près de l\'impact cèdent d\'abord');
 // parois de cassure : aucune si un seul éclat serait impossible → il y en a
@@ -46,8 +46,10 @@ ok(sh.every(s => s.mode === 0 && s.p.every(x => x === 0) && s.q.join() === '0,0,
 const rows = new Float32Array(16); L.shardRows(sh[0], null, 0.5, rows, 0, 4);
 ok(rows[0] === 1 && rows[5] === 1 && rows[10] === 1 && rows[3] === 0 && rows[7] === 0 && rows[11] === 0 && rows[12] === 0.5 - 0 || rows[12] === 0.5, 'matrice identité + fissure');
 // casse progressive : plus B est grand, plus d'éclats partent
-const count = B => { const w = L.buildVase(60, 45, 300, 5).shards, c = { rnd: L.rng(1), impact: [0, 0.45, 0.36] }; w.forEach(s => L.updateShard(s, 1 / 60, B > s.t, B, c)); return w.filter(s => s.mode === 1).length; };
-const c1 = count(0.1), c2 = count(0.4), c3 = count(0.7), c4 = count(1); ok(c1 < c2 && c2 < c3 && c3 < c4 && c4 > 0.9 * 250, 'plus fort = plus cassé : ' + [c1, c2, c3, c4]);
+const count = B => { const w = L.buildVase(60, 45, 90, 5).shards, c = { rnd: L.rng(1), impact: [0, 0.45, 0.36] }; w.forEach(s => L.updateShard(s, 1 / 60, B > s.t, B, c)); return w.filter(s => s.mode === 1).length; };
+const c1 = count(0.14), c2 = count(0.4), c3 = count(0.65), c4 = count(1); ok(c1 === 0 && c2 === 0 && c3 > 0 && c3 < c4 && c4 > 60, 'faible = aucun éclat, plus fort = plus cassé : ' + [c1, c2, c3, c4]);
+const cracked = B => sh.filter(s => L.crackOf(s, B) > 0.5).length; ok(cracked(0) === 0 && cracked(0.2) > 0 && cracked(0.44) === sh.length, 'les sons faibles fissurent : ' + [cracked(0.14), cracked(0.4)]);
+const a1 = L.buildVase(60, 45, 90, 1), a2 = L.buildVase(60, 45, 90, 2); ok(a1.impact.join() !== a2.impact.join() && a1.id.join() !== a2.id.join(), 'casse différente à chaque graine');
 // quaternions / matrices
 const q = L.qNorm([1, 2, 3, 4]); const M = L.qMat(q); ok(Math.abs(M[0][0] * M[0][0] + M[0][1] * M[0][1] + M[0][2] * M[0][2] - 1) < 1e-9, 'rotation orthonormée');
 const I = L.mul(L.ident(), L.rotX(0.3)); ok(I.every((x, i) => Math.abs(x - L.rotX(0.3)[i]) < 1e-6), 'matrices');

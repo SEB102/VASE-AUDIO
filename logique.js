@@ -95,20 +95,21 @@
       return [0, 1, 2].map(k => (a[k] + b[k] + c[k] + d[k] + e[k] + f[k] + g[k] + h[k]) / 8); };
     // germes répartis proportionnellement à la surface
     const area = []; let sum = 0; for (let p = 0; p < P - 1; p++) { sum += (O[p][0] + O[p + 1][0]) * 0.5 * Math.hypot(O[p + 1][0] - O[p][0], O[p + 1][1] - O[p][1]); area.push(sum); }
-    const seeds = [], w = [], dirs = [], stretch = [];
+    const seeds = [], w = [], dirs = [], stretch = [], amp = [], grand = 1500 / K, serp = Math.sqrt(grand);
     for (let k = 0; k < K; k++) {
       const r = rnd() * sum; let p = 0; while (p < P - 2 && area[p] < r) p++;
       const f = rnd(), a = rnd() * TWO, rr = (O[p][0] + (O[p + 1][0] - O[p][0]) * f + I[p][0] + (I[p + 1][0] - I[p][0]) * f) / 2, yy = O[p][1] + (O[p + 1][1] - O[p][1]) * f;
-      seeds.push([rr * Math.cos(a), yy, rr * Math.sin(a)]); w.push((rnd() - 0.4) * 0.0022);   // poids : éclats de tailles variées
+      seeds.push([rr * Math.cos(a), yy, rr * Math.sin(a)]); w.push((rnd() - 0.4) * 0.0012 * grand); amp.push(rnd() * 2 - 1);   // poids : éclats de tailles variées
       const dv = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], dm = Math.hypot(dv[0], dv[1], dv[2]) || 1;
       dirs.push([dv[0] / dm, dv[1] / dm, dv[2] / dm]); stretch.push(1 + rnd() * rnd() * 2.2);          // éclats plus ou moins allongés (esquilles)
     }
+    const off = rnd() * 100;                                               // le tracé des cassures change avec la graine
     const raw = new Int32Array(S * (P - 1)), cen = [];
     for (let i = 0; i < S; i++) for (let p = 0; p < P - 1; p++) {
       const c = cenOf(i, p); cen[i * (P - 1) + p] = c; let best = 0, bd = 1e9;
-      const nz = L.noise3(c[0] * 38, c[1] * 38, c[2] * 38) * 0.0009 + L.noise3(c[0] * 120 + 7, c[1] * 120, c[2] * 120) * 0.00035;   // frontières qui serpentent
+      const nz = (L.noise3(c[0] * 14 + off, c[1] * 14, c[2] * 14) * 0.0009 + L.noise3(c[0] * 45 + 7, c[1] * 45 + off, c[2] * 45) * 0.00035) * serp;   // frontières qui serpentent
       for (let k = 0; k < K; k++) { const s = seeds[k], dx = c[0] - s[0], dy = c[1] - s[1], dz = c[2] - s[2], pr = dx * dirs[k][0] + dy * dirs[k][1] + dz * dirs[k][2], st = stretch[k];
-        const d = dx * dx + dy * dy + dz * dz - (1 - 1 / (st * st)) * pr * pr - w[k] + nz * (k % 7 - 3) / 3; if (d < bd) { bd = d; best = k; } }
+        const d = dx * dx + dy * dy + dz * dz - (1 - 1 / (st * st)) * pr * pr - w[k] + nz * amp[k]; if (d < bd) { bd = d; best = k; } }
       raw[i * (P - 1) + p] = best;
     }
     const remap = new Map(); let nSh = 0;
@@ -146,14 +147,23 @@
     const mn = [], mx = [];
     for (let s = 0; s < nSh; s++) { mn.push([1e9, 1e9, 1e9]); mx.push([-1e9, -1e9, -1e9]); }
     for (let v = 0; v < id.length; v++) { const s = id[v]; for (let k = 0; k < 3; k++) { const x = pos[3 * v + k]; if (x < mn[s][k]) mn[s][k] = x; if (x > mx[s][k]) mx[s][k] = x; } }
-    const impact = [0.12, 0.45, 0.36];
+    // point d'impact au hasard, sur la face visible
+    const ia = (rnd() - 0.5) * 2, iy = 0.2 + rnd() * 0.5, impact = [0.34 * Math.sin(ia), iy, 0.34 * Math.cos(ia)];
     const shards = [];
     let dmax = 0; for (let s = 0; s < nSh; s++) { const c = [0, 1, 2].map(k => (mn[s][k] + mx[s][k]) / 2); dmax = Math.max(dmax, Math.hypot(c[0] - impact[0], c[1] - impact[1], c[2] - impact[2])); }
     for (let s = 0; s < nSh; s++) {
       const c = [0, 1, 2].map(k => (mn[s][k] + mx[s][k]) / 2), ext = [0, 1, 2].map(k => (mx[s][k] - mn[s][k]) / 2);
       const d = Math.hypot(c[0] - impact[0], c[1] - impact[1], c[2] - impact[2]) / dmax;
-      shards.push(L.newShard(c, ext, 0.03 + 0.92 * Math.min(1, 0.55 * d + 0.45 * rnd())));   // seuil de casse : près du point d'impact d'abord
+      const u = Math.min(1, 0.55 * d + 0.45 * rnd()), sh = L.newShard(c, ext, L.BREAK_MIN + (0.96 - L.BREAK_MIN) * u);   // près du point d'impact d'abord
+      sh.k = 0.02 + 0.34 * u;                                                                  // seuil de fissure : sons faibles
+      shards.push(sh);
     }
+    // points extrêmes de chaque éclat (26 directions), pour le poser au sol sur sa vraie forme
+    const dirs26 = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let d = -1; d <= 1; d++) if (a || b || d) dirs26.push([a, b, d]);
+    const best = shards.map(() => dirs26.map(() => [-1e9, 0]));
+    for (let v = 0; v < id.length; v++) { const s = id[v], x = pos[3 * v], y = pos[3 * v + 1], z = pos[3 * v + 2];
+      for (let j = 0; j < 26; j++) { const e = dirs26[j], m = e[0] * x + e[1] * y + e[2] * z; if (m > best[s][j][0]) { best[s][j][0] = m; best[s][j][1] = v; } } }
+    shards.forEach((s, i) => { s.pts = best[i].map(([, v]) => [0, 1, 2].map(k => pos[3 * v + k] - s.c[k])); });
     return { pos: new Float32Array(pos), nrm: new Float32Array(nrm), misc: new Float32Array(misc), id: new Float32Array(id), count: id.length, shards, impact, S, P };
   };
 
@@ -167,9 +177,12 @@
 
   L.newShard = function (c, ext, t) { return { c, ext, t, mode: 0, p: [0, 0, 0], v: [0, 0, 0], q: [0, 0, 0, 1], w: [0, 0, 0], rest: false, from: null, tr: 0, delay: 0, dur: 1.5 }; };
   L.GRAVITY = 9;
+  L.BREAK_MIN = 0.45;   // en dessous de ce niveau, le vase se fissure sans casser
+  L.crackOf = function (s, B) { const x = Math.max(0, Math.min(1, (B - s.k + 0.03) / 0.11)); return x * x * (3 - 2 * x); };
   // point le plus bas de l'éclat (coins de sa boîte, tournés)
   L.lowestY = function (s) {
     const R = L.qMat(s.q); let m = 1e9;
+    if (s.pts) { for (const q of s.pts) m = Math.min(m, R[1][0] * q[0] + R[1][1] * q[1] + R[1][2] * q[2]); return m + s.c[1] + s.p[1]; }
     for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2) for (let d = -1; d <= 1; d += 2) {
       const x = a * s.ext[0], y = b * s.ext[1], z = d * s.ext[2];
       const wy = R[1][0] * x + R[1][1] * y + R[1][2] * z + s.c[1] + s.p[1]; if (wy < m) m = wy;

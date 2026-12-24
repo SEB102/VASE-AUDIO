@@ -190,7 +190,7 @@
     vec4 p4 = vec4(a_cen, 1.0); vec3 w = vec3(dot(r0, p4), dot(r1, p4), dot(r2, p4));
     float rad = a_cen.x * 0.0 + 0.045 + 0.4 * length(vec3(r0.w, 0.0, r2.w) * 0.0);
     v_c = a_cr.xy; v_a = exp(-max(w.y, 0.0) * 3.0);
-    gl_Position = u_vp * vec4(w.x + a_cr.x * (0.05 + 0.04 * w.y), 0.004, w.z + a_cr.y * (0.05 + 0.04 * w.y), 1.0);
+    gl_Position = u_vp * vec4(w.x + a_cr.x * (0.1 + 0.04 * w.y), 0.004, w.z + a_cr.y * (0.1 + 0.04 * w.y), 1.0);
   }`;
   const FSB = `precision mediump float; varying vec2 v_c; varying float v_a;
   void main(){ float d = length(v_c); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.55 * v_a * (1.0 - smoothstep(0.2, 1.0, d))); }`;
@@ -198,19 +198,28 @@
   try { pv = prog(VS, FS); pf = prog(VSF, FSF); pb = prog(VSB, FSB); } catch (e) { return fail('Shader : ' + e.message); }
 
   // ---------- Géométrie : vase en éclats ----------
-  const vase = L.buildVase(250, 165, 1500, 7), shards = vase.shards, K = shards.length;
-  function buf(data, prog, name, size) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return { b, loc: gl.getAttribLocation(prog, name), size }; }
-  const attrs = [buf(vase.pos, pv, 'a_pos', 3), buf(vase.nrm, pv, 'a_nrm', 3), buf(vase.misc, pv, 'a_misc', 4), buf(vase.id, pv, 'a_id', 1)];
+  function buf(prog, name, size) { return { b: gl.createBuffer(), loc: gl.getAttribLocation(prog, name), size }; }
+  const fill = (a, data) => { gl.bindBuffer(gl.ARRAY_BUFFER, a.b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); };
+  const attrs = [buf(pv, 'a_pos', 3), buf(pv, 'a_nrm', 3), buf(pv, 'a_misc', 4), buf(pv, 'a_id', 1)];
   const disc = []; for (let i = 0; i < 64; i++) { const a0 = 2 * Math.PI * i / 64, a1 = 2 * Math.PI * (i + 1) / 64; disc.push(0, 0, Math.cos(a0), Math.sin(a0), Math.cos(a1), Math.sin(a1)); }
-  const discBuf = buf(new Float32Array(disc), pf, 'a', 2);
-  const bc = new Float32Array(K * 6 * 3), bz = new Float32Array(K * 6 * 3), CR = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
-  shards.forEach((sh, k) => { for (let q = 0; q < 6; q++) { const o = (k * 6 + q) * 3; bc[o] = sh.c[0]; bc[o + 1] = sh.c[1]; bc[o + 2] = sh.c[2]; bz[o] = CR[q][0]; bz[o + 1] = CR[q][1]; bz[o + 2] = k; } });
-  const blobBufs = [buf(bc, pb, 'a_cen', 3), buf(bz, pb, 'a_cr', 3)];
+  const discBuf = buf(pf, 'a', 2); fill(discBuf, new Float32Array(disc));
+  const blobBufs = [buf(pb, 'a_cen', 3), buf(pb, 'a_cr', 3)], CR = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
   const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
-  const xf = new Float32Array(K * 16);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, K, 4, 0, gl.RGBA, gl.FLOAT, xf);
   [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(p => gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST));
   [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(p => gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE));
+  // nouveau découpage au hasard : nombre, taille, forme des morceaux et point d'impact
+  let vase, shards, K, xf;
+  function newVase() {
+    vase = L.buildVase(250, 165, 60 + Math.floor(Math.random() * 60), Math.floor(Math.random() * 4294967296));
+    shards = vase.shards; K = shards.length;
+    [vase.pos, vase.nrm, vase.misc, vase.id].forEach((d, i) => fill(attrs[i], d));
+    const bc = new Float32Array(K * 6 * 3), bz = new Float32Array(K * 6 * 3);
+    shards.forEach((sh, k) => { for (let q = 0; q < 6; q++) { const o = (k * 6 + q) * 3; bc[o] = sh.c[0]; bc[o + 1] = sh.c[1]; bc[o + 2] = sh.c[2]; bz[o] = CR[q][0]; bz[o + 1] = CR[q][1]; bz[o + 2] = k; } });
+    fill(blobBufs[0], bc); fill(blobBufs[1], bz);
+    xf = new Float32Array(K * 16);
+    gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, K, 4, 0, gl.RGBA, gl.FLOAT, xf);
+  }
+  newVase();
   const UV = n => gl.getUniformLocation(pv, n), UF = n => gl.getUniformLocation(pf, n);
 
   // ---------- Audio ----------
@@ -251,9 +260,8 @@
   canvas.addEventListener('pointermove', e => { if (drag) { yawOff += (e.clientX - drag[0]) * 0.006; elOff = Math.max(-0.1, Math.min(1.2, elOff + (e.clientY - drag[1]) * 0.004)); drag = [e.clientX, e.clientY]; } });
 
   // ---------- Boucle ----------
-  const br = L.newBreaker(), rnd = L.rng(12345), ctx = { rnd, impact: vase.impact };
+  const br = L.newBreaker(), ctx = { rnd: L.rng(Date.now()), impact: vase.impact }; let damaged = false;
   const tOff = +((location.search.match(/[?&]toff=([\d.]+)/) || [0, 0])[1]); let loudS = 0, tPrev = 0; const t0 = performance.now();
-  const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 1);
   function bindAttrs(list) { for (const a of list) { gl.bindBuffer(gl.ARRAY_BUFFER, a.b); gl.enableVertexAttribArray(a.loc); gl.vertexAttribPointer(a.loc, a.size, gl.FLOAT, false, 0, 0); } }
   function frame() {
@@ -265,16 +273,19 @@
     loud = Math.min(1, loud); loudS += (loud - loudS) * Math.min(1, dt * 12);
     const B = L.stepBreaker(br, loud, dt);
     const sh = 0.006 * loudS;
+    // vase réparé et fissures effacées : on tire au sort la prochaine casse
+    if (B > 0.04) damaged = true;
+    else if (damaged && B < 0.02 && shards.every(s => s.mode === 0)) { newVase(); ctx.impact = vase.impact; damaged = false; }
     for (let k = 0; k < K; k++) {
       const s = shards[k]; L.updateShard(s, dt, B > s.t, B, ctx);
       const shake = s.mode === 0 ? [(Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh] : null;
-      const crack = (s.mode === 0 && s.t > B) ? smooth(0.2 * s.t, 0.9 * s.t, B) : 0;
+      const crack = s.mode === 0 ? L.crackOf(s, B) : 0;
       L.shardRows(s, shake, crack, xf, 4 * k, 4 * K);
     }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, K, 4, gl.RGBA, gl.FLOAT, xf);
     // caméra
-    const asp = canvas.width / canvas.height, yaw = yawOff + Math.sin(t * 0.08) * 0.2, el = 0.2 + elOff, D = 3.5 / Math.min(1, asp * 0.9);
+    const asp = canvas.width / canvas.height, yaw = yawOff + Math.sin(t * 0.08) * 0.2, el = 0.2 + elOff, D = 2.6 / Math.min(1, asp * 0.9);
     const tgt = [0, 0.42, 0];
     const eye = [tgt[0] - Math.sin(yaw) * D * Math.cos(el), tgt[1] + D * Math.sin(el), tgt[2] + Math.cos(yaw) * D * Math.cos(el)];
     const view = L.mul(L.translate(0, 0, -D), L.mul(L.rotX(el), L.mul(L.rotY(yaw), L.translate(-tgt[0], -tgt[1], -tgt[2]))));
