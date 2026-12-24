@@ -276,8 +276,9 @@
     // vase réparé et fissures effacées : on tire au sort la prochaine casse
     if (B > 0.04) damaged = true;
     else if (damaged && B < 0.02 && shards.every(s => s.mode === 0)) { newVase(); ctx.impact = vase.impact; damaged = false; }
+    L.stepVase(shards, dt, B, ctx);
     for (let k = 0; k < K; k++) {
-      const s = shards[k]; L.updateShard(s, dt, B > s.t, B, ctx);
+      const s = shards[k];
       const shake = s.mode === 0 ? [(Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh] : null;
       const crack = s.mode === 0 ? L.crackOf(s, B) : 0;
       L.shardRows(s, shake, crack, xf, 4 * k, 4 * K);

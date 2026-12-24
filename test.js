@@ -50,6 +50,16 @@ const count = B => { const w = L.buildVase(60, 45, 90, 5).shards, c = { rnd: L.r
 const c1 = count(0.14), c2 = count(0.4), c3 = count(0.65), c4 = count(1); ok(c1 === 0 && c2 === 0 && c3 > 0 && c3 < c4 && c4 > 60, 'faible = aucun éclat, plus fort = plus cassé : ' + [c1, c2, c3, c4]);
 const cracked = B => sh.filter(s => L.crackOf(s, B) > 0.5).length; ok(cracked(0) === 0 && cracked(0.2) > 0 && cracked(0.44) === sh.length, 'les sons faibles fissurent : ' + [cracked(0.14), cracked(0.4)]);
 const a1 = L.buildVase(60, 45, 90, 1), a2 = L.buildVase(60, 45, 90, 2); ok(a1.impact.join() !== a2.impact.join() && a1.id.join() !== a2.id.join(), 'casse différente à chaque graine');
+// appuis : rien ne flotte
+for (let seed = 1; seed <= 8; seed++) {
+  const w = L.buildVase(120, 90, 90, seed).shards, c = { rnd: L.rng(seed), impact: [0, 0.45, 0.36] };
+  ok(L.supported(w).every(Boolean), 'vase intact : tout est soutenu, graine ' + seed);
+  w.forEach(s => { if (s.ground) L.drop(s, c); }); L.stepVase(w, 1 / 60, 0.5, c);
+  ok(w.every(s => s.mode === 1), 'sans base, tout tombe, graine ' + seed);
+  for (let f = 0; f < 60 * 3; f++) L.stepVase(w, 1 / 60, 0.65, c);
+  const sup = L.supported(w); ok(w.every((s, i) => s.mode === 1 || sup[i]), 'aucun éclat en l\'air');
+  for (let f = 0; f < 60 * 8; f++) L.stepVase(w, 1 / 60, 0, c); ok(w.every(s => s.mode === 0), 'reconstitution complète');
+}
 // quaternions / matrices
 const q = L.qNorm([1, 2, 3, 4]); const M = L.qMat(q); ok(Math.abs(M[0][0] * M[0][0] + M[0][1] * M[0][1] + M[0][2] * M[0][2] - 1) < 1e-9, 'rotation orthonormée');
 const I = L.mul(L.ident(), L.rotX(0.3)); ok(I.every((x, i) => Math.abs(x - L.rotX(0.3)[i]) < 1e-6), 'matrices');
